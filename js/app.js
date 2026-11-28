@@ -7,7 +7,7 @@ import { createStudy } from './study.js';
 import { createSettings, SIZES } from './settings.js';
 import { canSpeak } from './speech.js';
 import {
-  SESSION_SIZE, toDay, applyRating, groupWords, selectWords, createSession,
+  SESSION_SIZE, toDay, applyRating, groupWords, selectWords, selectInOrder, createSession,
 } from './srs.js';
 import {
   activityFromProgress, addActivity, todayCount, streak, countLearned, summarizeBlocks, backupDue,
@@ -23,19 +23,27 @@ const state = {
   mode: '単語',
   format: 'card', // 'card' / 'choice' / 'typing'
   direction: 'enja', // 4択の向き: 'enja'(英→日) / 'jaen'(日→英)
+  order: 'number', // カードの順番: 'number'(番号順) / 'random'
+  cursor: Object.fromEntries(KINDS.map((kind) => [kind, 0])), // 番号順で最後に答えた番号
   autoSpeak: false,
   size: SESSION_SIZE, // 1回の語数
   ranges: Object.fromEntries(KINDS.map((kind) => [kind, { ...DEFAULT_RANGE }])),
 };
 
 const study = createStudy({
-  record: async (key, rating) => {
+  record: async ({ key, kind, no }, rating, session) => {
     const today = toDay();
     const record = applyRating(state.progress.get(key), key, rating, today);
     const activity = addActivity(state.activity, key, today);
+    // 「ダメ」の出し直しでは、続きの番号を戻さない
+    const advances = session.inOrder && !session.firstRatings.has(key);
     await db.saveStudy(record, activity);
     state.progress.set(key, record);
     state.activity = activity;
+    if (advances) {
+      state.cursor[kind] = no;
+      saveSettings();
+    }
   },
   finish: renderResult,
   fail: showError,
@@ -48,8 +56,8 @@ const settings = createSettings({
 // ---------- 保存と読み込み ----------
 
 function pickSettings() {
-  const { mode, format, direction, autoSpeak, size, ranges } = state;
-  return { mode, format, direction, autoSpeak, size, ranges };
+  const { mode, format, direction, order, cursor, autoSpeak, size, ranges } = state;
+  return { mode, format, direction, order, cursor, autoSpeak, size, ranges };
 }
 
 function saveSettings() {
@@ -69,9 +77,10 @@ async function loadData() {
   state.activity = activity ?? activityFromProgress(records, toDay());
   state.lastBackup = lastBackup ?? null;
   if (saved) {
-    const { ranges, ...rest } = saved;
+    const { ranges, cursor, ...rest } = saved;
     Object.assign(state, rest);
     Object.assign(state.ranges, ranges);
+    Object.assign(state.cursor, cursor);
     if (!SIZES.includes(state.size)) state.size = SESSION_SIZE;
   }
 }
@@ -85,6 +94,17 @@ function wordsInRange() {
   return wordsOfMode().filter((word) => word.no >= from && word.no <= to);
 }
 
+// 番号順は、フラッシュカードだけで使う
+const isInOrder = () => state.format === 'card' && state.order === 'number';
+
+/** 次の回で出す単語 */
+function pickWords() {
+  const words = wordsInRange();
+  return isInOrder()
+    ? selectInOrder(words, state.cursor[state.mode], state.size)
+    : selectWords(words, state.progress, toDay(), state.size);
+}
+
 function markPressed(name) {
   document.querySelectorAll(`[data-${name}]`).forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset[name] === state[name]));
@@ -92,8 +112,9 @@ function markPressed(name) {
 }
 
 function renderHome({ keepInputs = false } = {}) {
-  ['mode', 'format', 'direction'].forEach(markPressed);
+  ['mode', 'format', 'direction', 'order'].forEach(markPressed);
   $('direction-group').hidden = state.format !== 'choice';
+  $('order-group').hidden = state.format !== 'card';
 
   const today = toDay();
   $('home-today').textContent = todayCount(state.activity, today);
@@ -124,16 +145,22 @@ function renderHome({ keepInputs = false } = {}) {
   $('count-learned').textContent = countLearned(target, state.progress);
   $('count-total').textContent = `/${target.length}`;
 
+  const next = pickWords();
   let note = '';
+  let canRewind = false;
   if (!from || !to) note = '出題範囲の番号を入れてください。';
   else if (from > to) note = '範囲の始まりが終わりより大きくなっています。';
   else if (target.length === 0) note = 'この範囲に単語がありません。';
-  else if (due.length === 0 && fresh.length === 0) {
+  else if (isInOrder()) {
+    note = `${next[0].no}番から出題します。`;
+    canRewind = next[0].no !== Math.min(...target.map((word) => word.no));
+  } else if (due.length === 0 && fresh.length === 0) {
     note = '今日の復習は終わっています。練習として出題します。';
   }
   $('range-note').textContent = note;
+  $('order-rewind').hidden = !canRewind;
 
-  const size = Math.min(state.size, target.length);
+  const size = next.length;
   $('start-button').disabled = size === 0;
   $('start-button').textContent = size === 0 ? 'スタート' : `スタート（${size}語）`;
 }
@@ -148,10 +175,10 @@ function onRangeInput() {
 }
 
 function startSession() {
-  const words = selectWords(wordsInRange(), state.progress, toDay(), state.size);
+  const words = pickWords();
   if (words.length === 0) return;
   study.start({
-    session: createSession(words),
+    session: createSession(words, { inOrder: isInOrder() }),
     format: state.format,
     direction: state.direction,
     pool: wordsOfMode(),
@@ -227,7 +254,7 @@ function showError(error) {
 }
 
 function bindEvents() {
-  for (const name of ['mode', 'format', 'direction']) {
+  for (const name of ['mode', 'format', 'direction', 'order']) {
     document.querySelectorAll(`[data-${name}]`).forEach((button) => {
       button.addEventListener('click', () => {
         state[name] = button.dataset[name];
@@ -242,6 +269,11 @@ function bindEvents() {
     document.activeElement?.blur();
   });
   $('start-button').addEventListener('click', startSession);
+  $('order-rewind').addEventListener('click', () => {
+    state.cursor[state.mode] = 0;
+    renderHome();
+    saveSettings();
+  });
 
   $('open-records').addEventListener('click', renderRecords);
   $('open-settings').addEventListener('click', settings.open);

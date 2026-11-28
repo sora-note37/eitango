@@ -13,9 +13,9 @@ const TAP_GUARD_MS = 350;
 const AUTO_NEXT_MS = 1100;
 
 /**
- * record(key, rating): 評価を保存する
- * finish(session):     最後まで終わったとき
- * fail(error):         保存に失敗したとき
+ * record(word, rating, session): 評価を保存する
+ * finish(session):               最後まで終わったとき
+ * fail(error):                   保存に失敗したとき
  */
 export function createStudy({ record, finish, fail }) {
   // 学習中の状態。やめたら null にする
@@ -94,7 +94,7 @@ export function createStudy({ record, finish, fail }) {
     current.rating = rating;
     current.answeredAt = performance.now();
     try {
-      await record(current.word.key, rating);
+      await record(current.word, rating, run.session);
     } catch (error) {
       fail(error);
       return false;

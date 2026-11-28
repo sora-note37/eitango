@@ -63,6 +63,10 @@
         <button type="button" data-direction="enja">英→日</button>
         <button type="button" data-direction="jaen">日→英</button>
       </div>
+      <div id="order-group" class="segmented" role="group" aria-label="カードの順番">
+        <button type="button" data-order="number">番号順</button>
+        <button type="button" data-order="random">ランダム</button>
+      </div>
       <form id="range-form">
         <fieldset class="range">
           <legend>出題範囲（番号）</legend>
@@ -72,7 +76,10 @@
             <input id="range-to" type="number" inputmode="numeric" min="1" aria-label="終わりの番号">
           </div>
         </fieldset>
-        <p id="range-note" class="muted note" aria-live="polite"></p>
+        <div class="note-row">
+          <p id="range-note" class="muted note" aria-live="polite"></p>
+          <button type="button" id="order-rewind" class="text-button" hidden>最初に戻す</button>
+        </div>
       </form>
       <button type="button" id="start-button" class="button primary">スタート</button>
     </footer>

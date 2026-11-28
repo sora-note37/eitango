@@ -88,8 +88,20 @@ export function selectWords(words, progress, today, size = SESSION_SIZE, random 
   return shuffle(picked, random);
 }
 
-export function createSession(words) {
+/**
+ * 番号順の出題: after 番より後から size 語を選ぶ(復習日は見ない)。
+ * 範囲の終わりまで進んでいたら、範囲の最初に戻る。
+ */
+export function selectInOrder(words, after, size = SESSION_SIZE) {
+  const sorted = [...words].sort((a, b) => a.no - b.no);
+  const start = Math.max(sorted.findIndex((word) => word.no > after), 0);
+  return sorted.slice(start, start + size);
+}
+
+export function createSession(words, { inOrder = false } = {}) {
   return {
+    // 番号順の回は、どこまで進んだかを覚えて次の回に続ける
+    inOrder,
     queue: [...words],
     total: words.length,
     // 単語ごとの最初の評価(結果画面の集計用)

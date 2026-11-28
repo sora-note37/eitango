@@ -1,7 +1,7 @@
 // アプリ本体をキャッシュして、オフラインでも動くようにする。
 // 注意: アプリのファイルを直したら、必ず VERSION の数字を上げること。
 
-const VERSION = 5;
+const VERSION = 6;
 // 同じ公開先に別のアプリがあっても消さないように、名前の先頭をそろえる
 const PREFIX = 'eitango-';
 const CACHE = `${PREFIX}v${VERSION}`;

@@ -158,6 +158,10 @@ p { margin: 0; }
   text-align: center;
 }
 .note { min-height: 1.5em; margin-top: 4px; }
+/* 範囲の下の説明と「最初に戻す」。ボタンが出ても高さが変わらないようにする */
+.note-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.note-row .note { margin: 0; }
+.note-row .text-button { flex: none; font-size: 0.9rem; }
 
 progress { width: 100%; height: 6px; accent-color: var(--accent); }
 
