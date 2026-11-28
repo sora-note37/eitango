@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>英単語カード</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12151c" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="英単語">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <p id="error-banner" class="error-banner" role="alert" hidden></p>
+
+  <!-- ホーム -->
+  <main id="screen-home" class="screen" hidden>
+    <header class="topbar">
+      <h1>英単語カード</h1>
+      <nav>
+        <button type="button" id="open-records" class="text-button">記録</button>
+        <button type="button" id="open-settings" class="text-button">設定</button>
+      </nav>
+    </header>
+
+    <div class="segmented" role="group" aria-label="モード">
+      <button type="button" data-mode="単語" aria-pressed="true">単語</button>
+      <button type="button" data-mode="熟語" aria-pressed="false">熟語</button>
+    </div>
+
+    <section class="content">
+      <div id="home-empty" class="panel center" hidden>
+        <p class="big">データなし</p>
+        <button type="button" id="empty-import" class="button secondary">CSVを読み込む</button>
+      </div>
+      <div id="home-summary" class="panel" hidden>
+        <p id="registered" class="muted"></p>
+        <dl class="stats">
+          <div><dt>今日の復習</dt><dd id="count-due">0</dd></div>
+          <div><dt>未学習</dt><dd id="count-fresh">0</dd></div>
+          <div><dt>覚えた</dt><dd><span id="count-learned">0</span><small id="count-total">/0</small></dd></div>
+        </dl>
+      </div>
+      <p class="muted center">今日の学習 <span id="home-today">0</span>語　連続 <span id="home-streak">0</span>日</p>
+      <button type="button" id="backup-reminder" class="reminder" hidden>
+        そろそろ学習記録を書き出しましょう
+      </button>
+    </section>
+
+    <footer id="study-options" class="actions" hidden>
+      <div class="segmented" role="group" aria-label="学習方法">
+        <button type="button" data-format="card">カード</button>
+        <button type="button" data-format="choice">4択</button>
+        <button type="button" data-format="typing">タイピング</button>
+      </div>
+      <div id="direction-group" class="segmented" role="group" aria-label="4択の向き" hidden>
+        <button type="button" data-direction="enja">英→日</button>
+        <button type="button" data-direction="jaen">日→英</button>
+      </div>
+      <form id="range-form">
+        <fieldset class="range">
+          <legend>出題範囲（番号）</legend>
+          <div class="range-inputs">
+            <input id="range-from" type="number" inputmode="numeric" min="1" aria-label="始まりの番号">
+            <span>〜</span>
+            <input id="range-to" type="number" inputmode="numeric" min="1" aria-label="終わりの番号">
+          </div>
+        </fieldset>
+        <p id="range-note" class="muted note" aria-live="polite"></p>
+      </form>
+      <button type="button" id="start-button" class="button primary">スタート</button>
+    </footer>
+  </main>
+
+  <!-- 学習(カード・4択・タイピング) -->
+  <main id="screen-study" class="screen study" hidden>
+    <header class="topbar">
+      <button type="button" id="study-quit" class="text-button">やめる</button>
+      <span id="study-count" class="muted"></span>
+    </header>
+    <progress id="study-progress" aria-label="進み具合"></progress>
+
+    <div class="stage">
+      <!-- フラッシュカード -->
+      <div id="card" class="card" role="button" tabindex="0">
+        <p id="card-front" class="headword" lang="en"></p>
+        <div id="card-back" class="back" hidden>
+          <p id="back-word" class="back-word" lang="en"></p>
+          <span id="back-pos" class="pos"></span>
+          <p id="back-main" class="meaning"></p>
+          <p id="back-others" class="meaning-others"></p>
+          <p id="back-idioms" class="idioms" hidden></p>
+          <p id="back-example" class="example" lang="en"></p>
+          <p id="back-example-ja" class="example-ja" hidden></p>
+        </div>
+        <p id="card-hint" class="muted hint">タップで答え</p>
+      </div>
+
+      <!-- 4択・タイピングの問題と答え -->
+      <div id="quiz" class="card" hidden>
+        <div class="back">
+          <p id="question-word" class="headword" lang="en"></p>
+          <p id="question-meaning" class="question-meaning"></p>
+          <span id="question-pos" class="pos"></span>
+          <div id="answer" class="answer" aria-live="polite" hidden>
+            <p id="answer-verdict" class="verdict"></p>
+            <p id="answer-word" class="meaning" lang="en"></p>
+            <p id="answer-meaning" class="meaning-others"></p>
+            <p id="answer-idioms" class="idioms" hidden></p>
+            <p id="answer-example" class="example" lang="en"></p>
+            <p id="answer-example-ja" class="example-ja" hidden></p>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="speak-button" class="speak" aria-label="発音を聞く" hidden>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <footer id="card-actions" class="actions">
+      <div id="flip-actions">
+        <button type="button" id="flip-button" class="button primary">答えを見る</button>
+      </div>
+      <div id="rate-actions" class="ratings" hidden>
+        <button type="button" class="button bad" data-rating="bad">ダメ</button>
+        <button type="button" class="button unsure" data-rating="unsure">あやしい</button>
+        <button type="button" class="button good" data-rating="good">覚えた</button>
+      </div>
+    </footer>
+
+    <footer id="choice-actions" class="actions" hidden>
+      <div id="choices" class="choices"></div>
+      <button type="button" id="next-button" class="button primary invisible">次へ</button>
+    </footer>
+
+    <!-- iPhone ではキーボードが下半分を覆うので、問題のすぐ下に置く -->
+    <form id="typing-form" class="actions" hidden>
+      <input id="typing-input" class="typing-input" type="text" lang="en" aria-label="英単語を入力"
+        placeholder="英単語を入力" autocomplete="off" autocapitalize="off" autocorrect="off"
+        spellcheck="false" enterkeyhint="go">
+      <p id="typing-message" class="muted note" aria-live="polite"></p>
+      <div class="typing-buttons">
+        <button type="button" id="hint-button" class="button secondary">ヒント</button>
+        <button type="button" id="giveup-button" class="button secondary">わからない</button>
+        <button type="submit" id="typing-submit" class="button primary">答える</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- 結果 -->
+  <main id="screen-result" class="screen" hidden>
+    <header class="topbar">
+      <h1>おつかれさまでした</h1>
+    </header>
+    <section class="content">
+      <div class="panel">
+        <p id="result-total" class="muted"></p>
+        <dl class="stats">
+          <div><dt>覚えた</dt><dd id="result-good">0</dd></div>
+          <div><dt>あやしい</dt><dd id="result-unsure">0</dd></div>
+          <div><dt>ダメ</dt><dd id="result-bad">0</dd></div>
+        </dl>
+      </div>
+      <div id="result-missed" class="panel" hidden>
+        <h2>ダメだった単語</h2>
+        <ul id="result-list" class="word-list"></ul>
+      </div>
+    </section>
+    <footer class="actions sticky">
+      <button type="button" id="result-again" class="button secondary">続けて学習する</button>
+      <button type="button" id="result-home" class="button primary">ホームへ</button>
+    </footer>
+  </main>
+
+  <!-- 記録 -->
+  <main id="screen-records" class="screen" hidden>
+    <header class="topbar">
+      <h1>記録</h1>
+    </header>
+    <section class="content">
+      <div class="panel">
+        <dl class="stats two">
+          <div><dt>今日の学習（語）</dt><dd id="records-today">0</dd></div>
+          <div><dt>連続日数（日）</dt><dd id="records-streak">0</dd></div>
+        </dl>
+      </div>
+      <div class="panel">
+        <div class="block-label">
+          <h2 id="records-title">覚えた単語</h2>
+          <strong id="records-total"></strong>
+        </div>
+        <ul id="records-list" class="blocks"></ul>
+        <p class="muted">「覚えた」と評価して、その後「ダメ」になっていない単語の数です。</p>
+      </div>
+    </section>
+    <footer class="actions sticky">
+      <button type="button" id="records-back" class="button primary">ホームへ</button>
+    </footer>
+  </main>
+
+  <!-- 設定 -->
+  <main id="screen-settings" class="screen" hidden>
+    <header class="topbar">
+      <h1>設定</h1>
+    </header>
+    <section class="content">
+      <div class="panel">
+        <h2>単語データ</h2>
+        <p class="muted">同じ番号の単語は上書きします。学習記録は残ります。</p>
+        <button type="button" id="import-button" class="button secondary">CSV読み込み</button>
+        <input type="file" id="csv-input" accept=".csv" hidden>
+        <div id="import-message" class="message" role="status" hidden></div>
+      </div>
+      <div class="panel">
+        <h2>1回の語数</h2>
+        <div class="segmented" role="group" aria-label="1回の語数">
+          <button type="button" data-size="10">10語</button>
+          <button type="button" data-size="20">20語</button>
+          <button type="button" data-size="30">30語</button>
+          <button type="button" data-size="50">50語</button>
+        </div>
+      </div>
+      <div id="speech-panel" class="panel">
+        <h2>発音</h2>
+        <label class="switch">
+          <span>単語が表示されたら自動で発音する</span>
+          <input type="checkbox" id="auto-speak">
+        </label>
+      </div>
+      <div class="panel">
+        <h2>バックアップ</h2>
+        <p class="muted">単語データと学習記録を1つのファイルに保存します。月に1回がおすすめです。</p>
+        <p id="last-backup" class="muted"></p>
+        <button type="button" id="export-button" class="button secondary">学習記録を書き出す</button>
+        <button type="button" id="restore-button" class="button secondary">学習記録を読み込む</button>
+        <input type="file" id="backup-input" accept=".json,application/json" hidden>
+        <p class="muted">読み込むと、単語ごとに新しい方の記録が残ります。</p>
+        <div id="backup-message" class="message" role="status" hidden></div>
+      </div>
+      <p id="offline-status" class="muted center">オフラインの準備をしています…</p>
+    </section>
+    <footer class="actions sticky">
+      <button type="button" id="settings-back" class="button primary">ホームへ</button>
+    </footer>
+  </main>
+</body>
+</html>
